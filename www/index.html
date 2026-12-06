@@ -8,23 +8,63 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="app">
+  <!-- ================= HOME SCREEN ================= -->
+  <main class="app screen" id="home">
     <header class="top">
       <h1>Riddle<span>Tiles</span></h1>
-      <div class="streak" id="streak" title="Daily streak">
-        <span class="flame">🔥</span>
-        <span id="streakCount">0</span>
+      <button class="iconbtn soundBtn" aria-label="Sound on/off">🔊</button>
+    </header>
+
+    <section class="hero">
+      <div class="logo-tiles" aria-hidden="true">
+        <span>R</span><span>I</span><span>D</span><span>D</span><span>L</span><span>E</span>
+      </div>
+      <p class="tagline">Crack riddles one after another.</p>
+      <button class="btn primary big" id="playBtn">
+        ▶ Play
+        <small id="playLevel">Riddle #1</small>
+      </button>
+      <p class="stat-line">Riddles solved: <b id="solvedCount">0</b></p>
+    </section>
+
+    <section class="card daily-card" id="dailyCard">
+      <div class="daily-head">
+        <div>
+          <div class="badge">Riddle of the Day</div>
+          <div class="date" id="homeDate"></div>
+        </div>
+        <div class="streak" id="homeStreak">
+          <span class="flame">🔥</span>
+          <span id="homeStreakCount">0</span>
+        </div>
+      </div>
+      <p class="daily-text" id="dailyStatus">Solve today's riddle to grow your streak.</p>
+      <button class="btn" id="dailyBtn">📅 Play today's riddle</button>
+      <p class="stat-line">Best streak: <b id="bestStreak">0</b></p>
+    </section>
+
+    <footer class="footer">
+      <a href="https://hussainakhtar056-spec.github.io/Riddletiles/privacy-policy.html">Privacy Policy</a>
+      <button class="linkbtn hidden" id="privacyBtn">Privacy settings</button>
+    </footer>
+  </main>
+
+  <!-- ================= GAME SCREEN ================= -->
+  <main class="app screen hidden" id="game">
+    <header class="top">
+      <button class="iconbtn" id="homeBtn" aria-label="Home">🏠</button>
+      <div class="badge" id="modeBadge"></div>
+      <div class="top-right">
+        <div class="streak" id="streak" title="Daily streak">
+          <span class="flame">🔥</span>
+          <span id="streakCount">0</span>
+        </div>
+        <button class="iconbtn soundBtn" aria-label="Sound on/off">🔊</button>
       </div>
     </header>
 
-    <div class="stats">
-      <span>Best streak: <b id="bestStreak">0</b></span>
-      <span>Bonus solved: <b id="bonusCount">0</b></span>
-    </div>
-
     <section class="card">
-      <div class="badge" id="modeBadge">Daily Riddle</div>
-      <div class="date" id="dateLabel"></div>
+      <div class="date" id="subLabel"></div>
       <p class="question" id="question"></p>
       <p class="clue hidden" id="clue"></p>
     </section>
@@ -39,17 +79,10 @@
       <button class="btn" id="clearBtn">⌫ Clear</button>
     </section>
 
-    <section class="actions">
-      <button class="btn primary" id="bonusBtn">⭐ Bonus Riddle</button>
-      <button class="btn hidden" id="dailyBtn">📅 Back to Daily</button>
-    </section>
-
-    <footer class="footer">
-      <a href="https://hussainakhtar056-spec.github.io/Riddletiles/privacy-policy.html">Privacy Policy</a>
-      <button class="linkbtn hidden" id="privacyBtn">Privacy settings</button>
-    </footer>
+    <button class="btn ad-btn hidden" id="adHintBtn">🎬 Watch an ad for 1 more hint</button>
   </main>
 
+  <!-- ================= SOLVED POPUP ================= -->
   <div class="overlay hidden" id="overlay">
     <div class="modal">
       <div class="big" id="modalEmoji">🎉</div>
@@ -57,14 +90,15 @@
       <p id="modalText"></p>
       <p class="countdown" id="countdown"></p>
       <div class="modal-actions">
-        <button class="btn primary" id="modalBonus">⭐ Bonus Riddle</button>
-        <button class="btn" id="modalClose">Close</button>
+        <button class="btn primary" id="modalNext">Next riddle ▶</button>
+        <button class="btn" id="modalHome">🏠 Home</button>
       </div>
     </div>
   </div>
 
   <script src="vendor/capacitor.js"></script>
   <script src="ads.js"></script>
+  <script src="sound.js"></script>
   <script src="riddles.js"></script>
   <script src="app.js"></script>
 </body>

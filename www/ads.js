@@ -11,7 +11,8 @@
   const TESTING = true;
   const BANNER_ID = "ca-app-pub-3940256099942544/9214589741"; // test adaptive banner
   const INTERSTITIAL_ID = "ca-app-pub-3940256099942544/1033173712"; // test interstitial
-  const INTERSTITIAL_EVERY = 3; // show an interstitial every N bonus riddles started
+  const REWARDED_ID = "ca-app-pub-3940256099942544/5224354917"; // test rewarded
+  const INTERSTITIAL_EVERY = 5; // show an interstitial every N endless riddles started
   // ==================================================
 
   const cap = window.Capacitor;
@@ -20,7 +21,9 @@
 
   let canRequestAds = false;
   let interstitialReady = false;
-  let bonusStarts = 0;
+  let rewardedReady = false;
+  let riddleStarts = 0;
+  let pendingReward = null; // { earned, resolve } while a rewarded ad is on screen
 
   const log = (...a) => console.log("[ads]", ...a);
 
@@ -63,6 +66,26 @@
     }
   }
 
+  async function prepareRewarded() {
+    try {
+      await AdMob.prepareRewardVideoAd({ adId: REWARDED_ID, isTesting: TESTING });
+      rewardedReady = true;
+    } catch (e) {
+      rewardedReady = false;
+      log("rewarded load failed", e);
+      setTimeout(prepareRewarded, 30000); // try again later (e.g. no internet)
+    }
+    document.dispatchEvent(new CustomEvent("ads:rewarded-ready"));
+  }
+
+  function finishReward() {
+    if (!pendingReward) return;
+    const { earned, resolve } = pendingReward;
+    pendingReward = null;
+    resolve(earned);
+    prepareRewarded();
+  }
+
   async function start() {
     if (!AdMob) return;
     try {
@@ -75,24 +98,46 @@
       await AdMob.initialize({ initializeForTesting: TESTING });
       await showBanner();
       await AdMob.addListener("interstitialAdDismissed", prepareInterstitial);
+      // Rewarded: the reward event fires only if the ad was watched; dismiss fires either way.
+      await AdMob.addListener("onRewardedVideoAdReward", () => pendingReward && (pendingReward.earned = true));
+      await AdMob.addListener("onRewardedVideoAdDismissed", finishReward);
+      await AdMob.addListener("onRewardedVideoAdFailedToShow", finishReward);
       prepareInterstitial();
+      prepareRewarded();
     } catch (e) {
       log("ads error", e);
     }
   }
 
   window.Ads = {
-    // Called by the game each time a bonus riddle starts.
-    onBonusStart() {
+    // Called by the game each time a new endless riddle starts.
+    onRiddleStart() {
       if (!AdMob || !canRequestAds) return;
-      bonusStarts++;
-      if (bonusStarts % INTERSTITIAL_EVERY === 0 && interstitialReady) {
+      riddleStarts++;
+      if (riddleStarts % INTERSTITIAL_EVERY === 0 && interstitialReady) {
         interstitialReady = false;
         AdMob.showInterstitial().catch((e) => {
           log("interstitial show failed", e);
           prepareInterstitial();
         });
       }
+    },
+    // Is a rewarded ad loaded and ready to show? (In a desktop browser: a pretend ad, for testing.)
+    rewardedAvailable() {
+      return AdMob ? canRequestAds && rewardedReady : true;
+    },
+    // Shows a rewarded ad. Resolves true only if the player watched it to the end.
+    showRewarded() {
+      if (!AdMob) return new Promise((r) => setTimeout(() => r(true), 800)); // browser: pretend ad
+      if (!canRequestAds || !rewardedReady || pendingReward) return Promise.resolve(false);
+      rewardedReady = false;
+      return new Promise((resolve) => {
+        pendingReward = { earned: false, resolve };
+        AdMob.showRewardVideoAd().then(() => pendingReward && (pendingReward.earned = true)).catch((e) => {
+          log("rewarded show failed", e);
+          finishReward();
+        });
+      });
     },
     // "Privacy settings" button: lets users change their ad consent.
     async openPrivacyOptions() {
@@ -104,7 +149,11 @@
         if (!wasAllowed && canRequestAds) {
           await AdMob.initialize({ initializeForTesting: TESTING });
           await showBanner();
+          await AdMob.addListener("onRewardedVideoAdReward", () => pendingReward && (pendingReward.earned = true));
+          await AdMob.addListener("onRewardedVideoAdDismissed", finishReward);
+          await AdMob.addListener("onRewardedVideoAdFailedToShow", finishReward);
           prepareInterstitial();
+          prepareRewarded();
         }
       } catch (e) {
         log("privacy options error", e);

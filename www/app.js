@@ -2,9 +2,10 @@
   "use strict";
 
   const RIDDLES = window.RIDDLES;
-  const MAX_HINTS = 3; // 1st hint = text clue, the rest reveal letters
+  const FREE_HINTS = 2; // per riddle: 1st = text clue, 2nd = reveals a letter. More via rewarded ads.
   const STORE_KEY = "riddletiles-v1";
   const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const sound = (name) => window.Sound && window.Sound.play(name);
 
   // ---------- helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -45,24 +46,44 @@
     return arr;
   }
 
+  function countdownText() {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const s = Math.max(0, Math.floor((midnight - now) / 1000));
+    const hh = String(Math.floor(s / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return `${hh}:${mm}:${ss}`;
+  }
+
   // ---------- persistence ----------
   function loadStore() {
+    let s = {};
     try {
-      return Object.assign(
-        { streak: 0, best: 0, lastSolvedDay: null, bonusSolved: 0, daily: null },
-        JSON.parse(localStorage.getItem(STORE_KEY)) || {}
-      );
+      s = JSON.parse(localStorage.getItem(STORE_KEY)) || {};
     } catch {
-      return { streak: 0, best: 0, lastSolvedDay: null, bonusSolved: 0, daily: null };
+      s = {};
     }
+    return Object.assign(
+      {
+        streak: 0,
+        best: 0,
+        lastSolvedDay: null,
+        solvedCount: s.bonusSolved || 0, // older versions counted bonus riddles
+        daily: null, // { key, hintsUsed, solved }
+        endless: null, // { seed, cycle, pos, hintsUsed }
+      },
+      s
+    );
   }
   function saveStore() {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   }
 
   let store = loadStore();
+  let today = todayInfo();
 
-  // Streak is broken if the last solved day is before yesterday.
+  // Streak: consecutive days on which the Riddle of the Day was solved.
   function currentStreak() {
     const { dayNum } = todayInfo();
     if (store.lastSolvedDay === null) return 0;
@@ -70,133 +91,157 @@
     return 0;
   }
 
-  // ---------- game state ----------
-  let game = null; // { mode, index, answer, tiles[], slots[], revealed:Set, hintsUsed, solved, seed }
-  let today = todayInfo();
-
-  // One riddle per day of the year: Jan 1 -> riddle 1 ... Dec 31 -> riddle 365.
-  // (Dec 31 in a leap year is day 366 and wraps to riddle 1.)
-  function dailyIndex(dayOfYear) {
-    return dayOfYear % RIDDLES.length;
+  // ---------- which riddle ----------
+  // Riddle of the Day: Jan 1 -> riddle 1 ... Dec 31 -> riddle 365 (day 366 wraps to 1).
+  function dailyIndex() {
+    return today.dayOfYear % RIDDLES.length;
   }
+  function dailySolvedToday() {
+    return !!(store.daily && store.daily.key === today.key && store.daily.solved);
+  }
+
+  // Endless: every riddle once in a random order, then a fresh order. Progress is saved.
+  function newOrder() {
+    return shuffle(RIDDLES.map((_, i) => i), Math.random);
+  }
+  function endlessState() {
+    const e = store.endless;
+    if (!e || !Array.isArray(e.order) || e.order.length !== RIDDLES.length) {
+      store.endless = { order: newOrder(), cycle: 0, pos: 0, hintsUsed: 0 };
+      saveStore();
+    }
+    return store.endless;
+  }
+  function endlessIndex() {
+    const e = endlessState();
+    // Don't spoil the Riddle of the Day: if it's up next today, swap it with the riddle after it.
+    if (e.order[e.pos] === dailyIndex() && !dailySolvedToday() && e.pos + 1 < e.order.length && e.hintsUsed === 0) {
+      [e.order[e.pos], e.order[e.pos + 1]] = [e.order[e.pos + 1], e.order[e.pos]];
+      saveStore();
+    }
+    return e.order[e.pos];
+  }
+  function endlessLevel() {
+    const e = endlessState();
+    return e.cycle * RIDDLES.length + e.pos + 1;
+  }
+  function advanceEndless() {
+    const e = endlessState();
+    e.pos += 1;
+    e.hintsUsed = 0;
+    if (e.pos >= e.order.length) {
+      e.order = newOrder();
+      e.pos = 0;
+      e.cycle += 1;
+    }
+    saveStore();
+  }
+
+  // ---------- game state ----------
+  let game = null; // { mode, index, answer, tiles[], slots[], revealed:Set, hintsUsed, solved }
 
   function buildTiles(answer, seed) {
     const rand = rng(seed);
     const total = Math.min(14, Math.max(8, answer.length + 4));
     const letters = answer.split("");
-    while (letters.length < total) {
-      letters.push(ALPHABET[Math.floor(rand() * 26)]);
-    }
+    while (letters.length < total) letters.push(ALPHABET[Math.floor(rand() * 26)]);
     return shuffle(letters, rand);
   }
 
-  function startGame(mode, index) {
+  function startGame(mode, index, savedHints = 0, solved = false) {
     const r = RIDDLES[index];
-    const seed = hashString(`${mode}:${index}:${mode === "daily" ? today.key : Date.now()}`);
+    const answer = r.a.toUpperCase();
+    const seed = hashString(`${mode}:${index}:${mode === "daily" ? today.key : endlessLevel()}`);
     game = {
       mode,
       index,
-      answer: r.a.toUpperCase(),
-      tiles: buildTiles(r.a.toUpperCase(), seed),
-      slots: new Array(r.a.length).fill(null),
+      answer,
+      tiles: buildTiles(answer, seed),
+      slots: new Array(answer.length).fill(null),
       revealed: new Set(),
       hintsUsed: 0,
       solved: false,
     };
-
-    if (mode === "daily" && store.daily && store.daily.key === today.key) {
-      // Restore today's hints / solved state
-      const { hintsUsed, solved } = store.daily;
-      for (let i = 0; i < hintsUsed; i++) applyHint(true);
-      if (solved) fillSolved();
-    }
-    render();
+    for (let i = 0; i < savedHints; i++) applyHint();
+    if (solved) fillSolved();
     setMessage("");
+    renderGame();
   }
 
-  function startDaily() {
+  function playDaily() {
     today = todayInfo();
-    startGame("daily", dailyIndex(today.dayOfYear));
+    const d = store.daily && store.daily.key === today.key ? store.daily : { hintsUsed: 0, solved: false };
+    startGame("daily", dailyIndex(), d.hintsUsed, d.solved);
+    showScreen("game");
   }
 
-  let lastBonus = -1;
-  function startBonus() {
-    const daily = dailyIndex(today.dayOfYear);
-    let idx;
-    do {
-      idx = Math.floor(Math.random() * RIDDLES.length);
-    } while ((idx === daily || idx === lastBonus) && RIDDLES.length > 2);
-    lastBonus = idx;
-    startGame("bonus", idx);
-    if (window.Ads) window.Ads.onBonusStart();
+  function playEndless(isNew = false) {
+    today = todayInfo();
+    const idx = endlessIndex();
+    startGame("endless", idx, endlessState().hintsUsed);
+    if (isNew && window.Ads) window.Ads.onRiddleStart();
+    showScreen("game");
   }
 
   // ---------- actions ----------
   function placeTile(tileIdx) {
-    if (game.solved) return;
-    if (game.slots.includes(tileIdx)) return;
+    if (game.solved || game.slots.includes(tileIdx)) return;
     const empty = game.slots.findIndex((v) => v === null);
     if (empty === -1) return;
     game.slots[empty] = tileIdx;
+    sound("tap");
     setMessage("");
-    render();
+    renderGame();
     if (game.slots.every((v) => v !== null)) checkAnswer();
   }
 
   function removeFromSlot(slotIdx) {
-    if (game.solved || game.revealed.has(slotIdx)) return;
-    if (game.slots[slotIdx] === null) return;
+    if (game.solved || game.revealed.has(slotIdx) || game.slots[slotIdx] === null) return;
     game.slots[slotIdx] = null;
+    sound("untap");
     setMessage("");
-    render();
+    renderGame();
   }
 
   function clearSlots() {
     if (game.solved) return;
     game.slots = game.slots.map((v, i) => (game.revealed.has(i) ? v : null));
+    sound("untap");
     setMessage("");
-    render();
+    renderGame();
   }
 
   function shuffleTiles() {
     if (game.solved) return;
-    // Shuffle tile order but keep slot -> letter mapping intact.
     const order = shuffle(game.tiles.map((_, i) => i), Math.random);
     const newTiles = order.map((i) => game.tiles[i]);
     const remap = new Map(order.map((oldIdx, newIdx) => [oldIdx, newIdx]));
     game.tiles = newTiles;
     game.slots = game.slots.map((v) => (v === null ? null : remap.get(v)));
-    render();
+    sound("button");
+    renderGame();
   }
 
-  // Returns true if something was revealed/shown.
-  function applyHint(silent = false) {
-    if (game.solved || game.hintsUsed >= MAX_HINTS) return false;
+  // Can another letter still be revealed? (The last letter is always left for the player.)
+  function canRevealLetter() {
+    return !game.solved && game.revealed.size < game.answer.length - 1;
+  }
 
+  // Applies the next hint: the 1st shows the text clue, every later one reveals a letter.
+  function applyHint() {
+    if (game.solved) return false;
     if (game.hintsUsed === 0) {
-      game.hintsUsed++;
-      return true; // text clue shown in render()
+      game.hintsUsed = 1;
+      return true;
     }
-
-    // Reveal the first slot that isn't already correct-and-revealed.
+    if (!canRevealLetter()) return false;
     const slotIdx = [...game.answer].findIndex((_, i) => !game.revealed.has(i));
-    // Don't reveal the very last unrevealed letter — leave something to solve.
-    if (slotIdx === -1 || game.revealed.size >= game.answer.length - 1) {
-      if (!silent) setMessage("No more letters to reveal!", "bad");
-      return false;
-    }
     const letter = game.answer[slotIdx];
-
-    // Free the slot if it holds a tile.
     game.slots[slotIdx] = null;
-
-    // Find a free tile with this letter, otherwise steal one from a non-revealed slot.
     const used = new Set(game.slots.filter((v) => v !== null));
     let tileIdx = game.tiles.findIndex((t, i) => t === letter && !used.has(i));
     if (tileIdx === -1) {
-      const s = game.slots.findIndex(
-        (v, i) => v !== null && game.tiles[v] === letter && !game.revealed.has(i)
-      );
+      const s = game.slots.findIndex((v, i) => v !== null && game.tiles[v] === letter && !game.revealed.has(i));
       tileIdx = game.slots[s];
       game.slots[s] = null;
     }
@@ -206,31 +251,52 @@
     return true;
   }
 
+  function afterHint(soundName) {
+    persistProgress();
+    sound(soundName);
+    renderGame();
+    if (!game.solved && game.slots.every((v) => v !== null)) checkAnswer();
+  }
+
   function useHint() {
-    if (!applyHint()) {
-      if (game.hintsUsed >= MAX_HINTS) setMessage("No hints left!", "bad");
+    if (game.hintsUsed >= FREE_HINTS) return;
+    if (!applyHint()) return setMessage("No more letters to reveal!", "bad");
+    afterHint("hint");
+  }
+
+  let adBusy = false;
+  async function useAdHint() {
+    if (adBusy || !canRevealLetter() || !window.Ads) return;
+    if (!window.Ads.rewardedAvailable()) {
+      setMessage("Ad not ready yet — try again in a moment.", "bad");
       return;
     }
-    if (game.mode === "daily") persistDaily();
-    render();
-    if (!game.solved && game.slots.every((v) => v !== null)) checkAnswer();
+    adBusy = true;
+    renderGame();
+    const earned = await window.Ads.showRewarded();
+    adBusy = false;
+    if (earned && applyHint()) {
+      setMessage("Thanks! Here's a letter.", "good");
+      afterHint("reward");
+    } else {
+      setMessage(earned ? "" : "Watch the whole ad to get the hint.", earned ? "" : "bad");
+      renderGame();
+    }
   }
 
   function checkAnswer() {
     const guess = game.slots.map((v) => game.tiles[v]).join("");
-    if (guess === game.answer) {
-      onSolved();
-    } else {
-      setMessage("Not quite — try again!", "bad");
-      const el = $("slots");
-      el.classList.remove("shake");
-      void el.offsetWidth;
-      el.classList.add("shake");
-    }
+    if (guess === game.answer) return onSolved();
+    sound("wrong");
+    setMessage("Not quite — try again!", "bad");
+    const el = $("slots");
+    el.classList.remove("shake");
+    void el.offsetWidth;
+    el.classList.add("shake");
+    if (navigator.vibrate) navigator.vibrate(80);
   }
 
   function fillSolved() {
-    // Arrange tiles so the slots spell the answer.
     const used = new Set();
     game.slots = [...game.answer].map((ch) => {
       const i = game.tiles.findIndex((t, j) => t === ch && !used.has(j));
@@ -240,75 +306,125 @@
     game.solved = true;
   }
 
-  function onSolved() {
-    game.solved = true;
-    let title = "Solved!";
-    let text;
-
+  function persistProgress() {
     if (game.mode === "daily") {
-      const prevStreak = currentStreak();
-      if (store.lastSolvedDay !== today.dayNum) {
-        store.streak = store.lastSolvedDay === today.dayNum - 1 ? prevStreak + 1 : 1;
-        store.lastSolvedDay = today.dayNum;
-        store.best = Math.max(store.best, store.streak);
-      }
-      persistDaily();
-      text = `You're on a ${store.streak}-day streak! 🔥`;
-      if (store.streak === store.best && store.streak > 1) title = "New best streak!";
-      $("streak").classList.add("pop");
-      setTimeout(() => $("streak").classList.remove("pop"), 600);
+      store.daily = { key: today.key, hintsUsed: game.hintsUsed, solved: game.solved };
     } else {
-      store.bonusSolved++;
-      saveStore();
-      text = `Bonus riddle cracked! That's ${store.bonusSolved} bonus riddle${store.bonusSolved === 1 ? "" : "s"} solved.`;
+      endlessState().hintsUsed = game.hintsUsed;
     }
-
-    setMessage(`The answer is ${game.answer}`, "good");
-    render();
-    $("slots").classList.add("win");
-    setTimeout(() => showModal(title, text), 700);
-  }
-
-  function persistDaily() {
-    store.daily = { key: today.key, hintsUsed: game.hintsUsed, solved: game.solved };
     saveStore();
   }
 
-  // ---------- UI ----------
+  function onSolved() {
+    game.solved = true;
+    let emoji, title, text;
+
+    if (game.mode === "daily") {
+      if (store.lastSolvedDay !== today.dayNum) {
+        store.streak = store.lastSolvedDay === today.dayNum - 1 ? currentStreak() + 1 : 1;
+        store.lastSolvedDay = today.dayNum;
+        store.best = Math.max(store.best, store.streak);
+      }
+      persistProgress();
+      emoji = "🔥";
+      title = store.streak === store.best && store.streak > 1 ? "New best streak!" : "Riddle of the Day solved!";
+      text = `You're on a ${store.streak}-day streak. Come back tomorrow to keep it going!`;
+      sound("streak");
+    } else {
+      store.solvedCount++;
+      advanceEndless();
+      emoji = "🎉";
+      title = "Correct!";
+      text = `That's ${store.solvedCount} riddle${store.solvedCount === 1 ? "" : "s"} solved.`;
+      sound("correct");
+    }
+    saveStore();
+
+    setMessage(`The answer is ${game.answer}`, "good");
+    renderGame();
+    $("slots").classList.add("win");
+    setTimeout(() => showModal(emoji, title, text), 700);
+  }
+
+  // ---------- screens ----------
+  let screen = "home";
+  function showScreen(name) {
+    if (name === screen) return;
+    if (name === "game") history.pushState({ screen: "game" }, ""); // phone Back button returns home
+    screen = name;
+    $("home").classList.toggle("hidden", name !== "home");
+    $("game").classList.toggle("hidden", name !== "game");
+    if (name === "home") renderHome();
+    window.scrollTo(0, 0);
+  }
+
+  function goHome() {
+    hideModal();
+    if (screen === "game" && history.state && history.state.screen === "game") history.back();
+    else showScreen("home");
+  }
+
+  window.addEventListener("popstate", () => {
+    hideModal();
+    if (screen === "game") {
+      screen = "game-closing";
+      showScreen("home");
+    }
+  });
+
+  // ---------- rendering ----------
   function setMessage(text, kind = "") {
     const el = $("message");
     el.textContent = text;
     el.className = "message " + kind;
   }
 
-  function render() {
+  function renderSoundButtons() {
+    document.querySelectorAll(".soundBtn").forEach((b) => {
+      b.textContent = window.Sound && window.Sound.enabled ? "🔊" : "🔇";
+    });
+  }
+
+  function renderHome() {
+    today = todayInfo();
+    const streak = currentStreak();
+    $("playLevel").textContent = `Riddle #${endlessLevel()}`;
+    $("solvedCount").textContent = store.solvedCount;
+    $("homeDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+    $("homeStreakCount").textContent = streak;
+    $("homeStreak").classList.toggle("dim", streak === 0);
+    $("bestStreak").textContent = store.best;
+    const solved = dailySolvedToday();
+    $("dailyCard").classList.toggle("done", solved);
+    $("dailyStatus").textContent = solved
+      ? `✓ Solved! Next Riddle of the Day in ${countdownText()}`
+      : streak > 0
+      ? `Solve today's riddle to keep your ${streak}-day streak!`
+      : "Solve today's riddle to start a streak.";
+    $("dailyBtn").textContent = solved ? "✓ Solved today" : "📅 Play today's riddle";
+    renderSoundButtons();
+  }
+
+  function renderGame() {
     const r = RIDDLES[game.index];
     const isDaily = game.mode === "daily";
 
-    // Header
     const streak = currentStreak();
     $("streakCount").textContent = streak;
     $("streak").classList.toggle("dim", streak === 0);
-    $("bestStreak").textContent = store.best;
-    $("bonusCount").textContent = store.bonusSolved;
-
-    // Card
     const badge = $("modeBadge");
-    badge.textContent = isDaily ? "Daily Riddle" : "Bonus Riddle";
+    badge.textContent = isDaily ? "Riddle of the Day" : `Riddle #${endlessLevel() - (game.solved ? 1 : 0)}`;
     badge.classList.toggle("bonus", !isDaily);
-    $("dateLabel").textContent = isDaily
-      ? new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })
-      : "Just for fun — doesn't affect your streak";
+    $("subLabel").textContent = isDaily ? "Solve it to keep your streak 🔥" : `${store.solvedCount} solved so far`;
     $("question").textContent = r.q;
     const clue = $("clue");
     clue.textContent = "💡 " + r.hint;
     clue.classList.toggle("hidden", game.hintsUsed === 0);
 
-    // Slots
     const slotsEl = $("slots");
     slotsEl.classList.remove("win", "shake");
     slotsEl.innerHTML = "";
-    slotsEl.style.setProperty("--n", game.slots.length); // lets long answers shrink to fit one row
+    slotsEl.style.setProperty("--n", game.slots.length);
     game.slots.forEach((tileIdx, i) => {
       const b = document.createElement("button");
       b.className = "slot";
@@ -323,7 +439,6 @@
       slotsEl.appendChild(b);
     });
 
-    // Tiles
     const tilesEl = $("tiles");
     tilesEl.innerHTML = "";
     const used = new Set(game.slots.filter((v) => v !== null));
@@ -336,35 +451,37 @@
       tilesEl.appendChild(b);
     });
 
-    // Buttons
-    const left = MAX_HINTS - game.hintsUsed;
-    $("hintLeft").textContent = `(${left})`;
-    $("hintBtn").disabled = game.solved || left <= 0;
+    const freeLeft = Math.max(0, FREE_HINTS - game.hintsUsed);
+    $("hintLeft").textContent = `(${freeLeft})`;
+    $("hintBtn").disabled = game.solved || freeLeft === 0;
     $("shuffleBtn").disabled = game.solved;
     $("clearBtn").disabled = game.solved;
-    $("bonusBtn").textContent = isDaily ? "⭐ Bonus Riddle" : "⭐ Next Bonus";
-    $("dailyBtn").classList.toggle("hidden", isDaily);
-    $("modalBonus").textContent = isDaily ? "⭐ Bonus Riddle" : "⭐ Next Bonus";
+
+    // Out of free hints: offer a rewarded ad for one more letter.
+    const adBtn = $("adHintBtn");
+    const showAd = !game.solved && freeLeft === 0 && canRevealLetter();
+    adBtn.classList.toggle("hidden", !showAd);
+    adBtn.disabled = adBusy;
+    adBtn.textContent = adBusy ? "⏳ Loading ad…" : "🎬 Watch an ad for 1 more hint";
+    renderSoundButtons();
   }
 
   let countdownTimer = null;
-  function showModal(title, text) {
+  function showModal(emoji, title, text) {
+    $("modalEmoji").textContent = emoji;
     $("modalTitle").textContent = title;
     $("modalText").textContent = text;
-    $("modalEmoji").textContent = game.mode === "daily" ? "🎉" : "⭐";
+    const isDaily = game.mode === "daily";
+    $("modalNext").textContent = isDaily ? "▶ Play more riddles" : "Next riddle ▶";
     $("overlay").classList.remove("hidden");
-    const tick = () => {
-      const now = new Date();
-      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      const s = Math.max(0, Math.floor((midnight - now) / 1000));
-      const hh = String(Math.floor(s / 3600)).padStart(2, "0");
-      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
-      const ss = String(s % 60).padStart(2, "0");
-      $("countdown").textContent = `Next daily riddle in ${hh}:${mm}:${ss}`;
-    };
-    tick();
+    const cd = $("countdown");
+    cd.classList.toggle("hidden", !isDaily);
     clearInterval(countdownTimer);
-    countdownTimer = setInterval(tick, 1000);
+    if (isDaily) {
+      const tick = () => (cd.textContent = `Next Riddle of the Day in ${countdownText()}`);
+      tick();
+      countdownTimer = setInterval(tick, 1000);
+    }
   }
 
   function hideModal() {
@@ -373,24 +490,47 @@
   }
 
   // ---------- wiring ----------
-  $("hintBtn").addEventListener("click", useHint);
-  $("shuffleBtn").addEventListener("click", shuffleTiles);
-  $("clearBtn").addEventListener("click", clearSlots);
-  $("bonusBtn").addEventListener("click", startBonus);
-  $("dailyBtn").addEventListener("click", startDaily);
-  $("privacyBtn").addEventListener("click", () => window.Ads && window.Ads.openPrivacyOptions());
-  $("modalClose").addEventListener("click", hideModal);
-  $("modalBonus").addEventListener("click", () => {
+  const click = (id, fn) => $(id).addEventListener("click", fn);
+  click("playBtn", () => {
+    sound("button");
+    playEndless(false);
+  });
+  click("dailyBtn", () => {
+    sound("button");
+    playDaily();
+  });
+  click("homeBtn", () => {
+    sound("button");
+    goHome();
+  });
+  click("hintBtn", useHint);
+  click("adHintBtn", useAdHint);
+  click("shuffleBtn", shuffleTiles);
+  click("clearBtn", clearSlots);
+  click("privacyBtn", () => window.Ads && window.Ads.openPrivacyOptions());
+  click("modalHome", () => {
+    sound("button");
+    goHome();
+  });
+  click("modalNext", () => {
+    sound("button");
     hideModal();
-    startBonus();
+    playEndless(true);
   });
   $("overlay").addEventListener("click", (e) => {
     if (e.target.id === "overlay") hideModal();
   });
+  document.querySelectorAll(".soundBtn").forEach((b) =>
+    b.addEventListener("click", () => {
+      window.Sound && window.Sound.toggle();
+      renderSoundButtons();
+    })
+  );
+  document.addEventListener("ads:rewarded-ready", () => screen === "game" && game && renderGame());
 
   // Physical keyboard support (handy on desktop / emulator)
   document.addEventListener("keydown", (e) => {
-    if (!game || game.solved) return;
+    if (screen !== "game" || !game || game.solved) return;
     const k = e.key.toUpperCase();
     if (k === "BACKSPACE") {
       for (let i = game.slots.length - 1; i >= 0; i--) {
@@ -403,13 +543,14 @@
     }
   });
 
-  // New day while the app was in the background? Load the new daily riddle.
+  // Keep the home screen's countdown/streak fresh; handle a new day while the app was in the background.
+  setInterval(() => screen === "home" && renderHome(), 1000);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && todayInfo().key !== today.key && game.mode === "daily") {
-      hideModal();
-      startDaily();
-    }
+    if (document.visibilityState !== "visible" || todayInfo().key === today.key) return;
+    today = todayInfo();
+    if (screen === "game" && game.mode === "daily") goHome();
+    else if (screen === "home") renderHome();
   });
 
-  startDaily();
+  renderHome();
 })();

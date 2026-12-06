@@ -1,27 +1,32 @@
 # Riddle Tiles
 
-A daily riddle game: read the riddle, then tap the letter tiles to spell the answer.
+An endless riddle game: read the riddle, then tap the letter tiles to spell the answer, then on to the next one.
 
-- **Daily riddle** — everyone gets the same riddle each day: 365 built-in riddles, one for every day of the year (Jan 1 = riddle 1).
-- **Letter tiles** — tap a tile to place it, tap a filled slot to send it back. Shuffle / Clear buttons included. Physical keyboard works too.
-- **Hint button** — 3 hints per riddle: the first shows a text clue, the next ones reveal letters.
-- **Streak counter** — solve the daily riddle on consecutive days to grow your 🔥 streak (best streak is tracked). Miss a day and it resets.
-- **Bonus riddle** — play extra random riddles any time; they don't affect your streak.
+- **Home screen** — Play button (shows your current riddle number), Riddle of the Day card, streak, sound on/off.
+- **Endless riddles** — all 365 riddles in a random order, one after another; progress is saved. After all 365, a new order starts.
+- **Letter tiles** — tap a tile to place it, tap a filled slot to send it back. Shuffle / Clear buttons. Physical keyboard works too.
+- **Hints** — 2 free hints per riddle: the first shows a text clue, the second reveals a letter. After that, a
+  **"Watch an ad for 1 more hint"** button reveals one more letter per rewarded ad (the last letter is never given away).
+- **Riddle of the Day + streak** — a special daily riddle on the home screen (Jan 1 = riddle 1 … Dec 31 = riddle 365).
+  Solving it on consecutive days grows your 🔥 streak; miss a day and it resets. Endless play doesn't affect the streak,
+  and endless mode never serves today's daily riddle before you've solved it.
+- **Sound effects** — tile taps, wrong answer, hints, correct answer, streak; generated in code (no audio files), mute button remembered.
+- Android **Back** button returns from a riddle to the home screen.
 
 Progress is stored on-device in `localStorage`.
 
 ## Ads (Google AdMob)
 
-The Android app shows a banner at the bottom and an interstitial every 3rd bonus riddle, using
+The Android app shows a banner at the bottom, an interstitial every 5th endless riddle, and a rewarded ad when a player asks for an extra hint, using
 [@capacitor-community/admob](https://github.com/capacitor-community/admob). On launch it first asks Google's
 consent popup (UMP) where the law requires it (EEA/UK/Switzerland etc.); ads load only once Google says they may.
 A "Privacy settings" link appears in the footer for users who must be able to change their choice. In a desktop browser ads are off.
 
 **Currently using Google's TEST IDs.** Before release:
 
-1. In AdMob, create the app and two ad units (Banner, Interstitial).
+1. In AdMob, create the app and three ad units (Banner, Interstitial, Rewarded).
 2. `android/app/src/main/res/values/strings.xml` → set `admob_app_id` to your App ID (`ca-app-pub-…~…`).
-3. `www/ads.js` → set `BANNER_ID` and `INTERSTITIAL_ID` to your ad unit IDs (`ca-app-pub-…/…`) and `TESTING = false`.
+3. `www/ads.js` → set `BANNER_ID`, `INTERSTITIAL_ID` and `REWARDED_ID` to your ad unit IDs (`ca-app-pub-…/…`) and `TESTING = false`.
 4. AdMob → Privacy & messaging → create a **GDPR** message (and a US states message), and publish it — this is the consent popup.
 
 Never tap your own live ads; keep `TESTING = true` while developing.
@@ -30,7 +35,8 @@ Never tap your own live ads; keep `TESTING = true` while developing.
 
 ```
 www/                 the game (plain HTML/CSS/JS, no build step)
-  riddles.js         the 365 riddles (one per day of the year) — edit here
+  riddles.js         the 365 riddles — edit here
+  app.js / ads.js / sound.js   game logic, AdMob ads, sound effects
 android/             Capacitor Android project
 capacitor.config.json
 .github/workflows/android-aab.yml   builds the .aab
