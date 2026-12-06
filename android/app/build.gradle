@@ -37,6 +37,12 @@ android {
         }
     }
     buildTypes {
+        // Test build for installing straight onto a phone (uses Google's test ads).
+        // Its own app ID means it can sit next to the Play Store version.
+        debug {
+            applicationIdSuffix ".test"
+            versionNameSuffix "-test"
+        }
         release {
             if (hasSigning) {
                 signingConfig signingConfigs.release

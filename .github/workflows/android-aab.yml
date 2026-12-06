@@ -94,6 +94,22 @@ jobs:
             echo "### ⚠️ UNSIGNED AAB - add signing secrets before uploading to Google Play" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Build test APK (installable on a phone, test ads)
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          ./gradlew assembleDebug --no-daemon
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/riddletiles-test-${{ github.run_number }}.apk
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: riddletiles-test-apk-${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
