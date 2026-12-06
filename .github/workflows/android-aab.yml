@@ -43,14 +43,31 @@ jobs:
       - name: Decode signing keystore (if secrets are set)
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-            echo "Release AAB will be signed with your keystore."
-          else
-            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret set - building an UNSIGNED release AAB. Add signing secrets before uploading to Google Play."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret set - building an UNSIGNED release AAB. Google Play will reject it. See README > Signing."
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+            exit 0
           fi
+          missing=""
+          [ -z "$KEYSTORE_PASSWORD" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -z "$KEY_ALIAS" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ -z "$KEY_PASSWORD" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is set but these secrets are missing:$missing"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null; then
+            echo "::error::Could not open the keystore with ANDROID_KEYSTORE_PASSWORD, or alias '$KEY_ALIAS' is not in it. Check the secrets (and that ANDROID_KEYSTORE_BASE64 has no line breaks)."
+            exit 1
+          fi
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "SIGNED=true" >> "$GITHUB_ENV"
+          echo "Release AAB will be signed with key '$KEY_ALIAS'."
 
       - name: Build release AAB
         working-directory: android
@@ -64,9 +81,22 @@ jobs:
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon --stacktrace
 
+      - name: Verify signature
+        run: |
+          AAB=$(ls android/app/build/outputs/bundle/release/*.aab)
+          if [ "$SIGNED" = "true" ]; then
+            jarsigner -verify -verbose:summary -certs "$AAB" | tail -n 15
+            jarsigner -verify "$AAB" | grep -q "jar verified" || { echo "::error::AAB is not signed"; exit 1; }
+            echo "SUFFIX=signed" >> "$GITHUB_ENV"
+            echo "### ✅ Signed AAB ready for Google Play" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "SUFFIX=UNSIGNED" >> "$GITHUB_ENV"
+            echo "### ⚠️ UNSIGNED AAB - add signing secrets before uploading to Google Play" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
-          name: riddletiles-aab-${{ github.run_number }}
+          name: riddletiles-aab-${{ github.run_number }}-${{ env.SUFFIX }}
           path: android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
