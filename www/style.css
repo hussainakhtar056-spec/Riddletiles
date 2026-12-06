@@ -1,0 +1,144 @@
+:root {
+  --bg1: #1e1b4b;
+  --bg2: #4c1d95;
+  --card: rgba(255, 255, 255, 0.1);
+  --tile: #fef3c7;
+  --tile-text: #3b2f0b;
+  --slot: rgba(255, 255, 255, 0.15);
+  --accent: #f59e0b;
+  --good: #22c55e;
+  --bad: #ef4444;
+  --text: #f8fafc;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: linear-gradient(160deg, var(--bg1), var(--bg2)) fixed;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.app {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+h1 { margin: 0; font-size: 1.7rem; letter-spacing: 0.5px; }
+h1 span { color: var(--accent); }
+
+.streak {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--card); padding: 6px 14px; border-radius: 999px;
+  font-weight: 700; font-size: 1.2rem;
+}
+.streak.dim .flame { filter: grayscale(1); opacity: 0.6; }
+.streak.pop { animation: pop 0.5s ease; }
+
+.stats { display: flex; justify-content: space-between; font-size: 0.85rem; opacity: 0.8; }
+
+.card {
+  background: var(--card);
+  border-radius: 18px;
+  padding: 18px;
+  backdrop-filter: blur(6px);
+}
+.badge {
+  display: inline-block; font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+  background: var(--accent); color: #1f1300; padding: 3px 10px; border-radius: 999px;
+}
+.badge.bonus { background: #a78bfa; color: #1e0b4b; }
+.date { font-size: 0.8rem; opacity: 0.7; margin-top: 6px; }
+.question { font-size: 1.2rem; line-height: 1.45; margin: 12px 0 0; }
+.clue { margin: 12px 0 0; font-style: italic; color: #fde68a; }
+
+.slots, .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+.slot, .tile {
+  width: 44px; height: 52px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem; font-weight: 800;
+  border-radius: 10px;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.1s ease, opacity 0.2s ease;
+}
+.slot { background: var(--slot); color: var(--text); border: 2px dashed rgba(255,255,255,0.35); }
+.slot.filled { background: var(--tile); color: var(--tile-text); border: 2px solid var(--tile); }
+.slot.revealed { background: #fbbf24; border-color: #fbbf24; color: #1f1300; cursor: default; }
+.slot.correct { background: var(--good); border-color: var(--good); color: white; }
+.slots.shake { animation: shake 0.4s ease; }
+.slots.win .slot { animation: bounce 0.6s ease; }
+
+.tile {
+  background: var(--tile); color: var(--tile-text);
+  box-shadow: 0 4px 0 #d6b45a;
+}
+.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 #d6b45a; }
+.tile.used { opacity: 0; pointer-events: none; }
+
+.message { text-align: center; min-height: 1.3em; margin: 0; font-weight: 600; }
+.message.bad { color: #fca5a5; }
+.message.good { color: #86efac; }
+
+.actions { display: flex; gap: 10px; }
+.btn {
+  flex: 1;
+  padding: 13px 10px;
+  border-radius: 12px;
+  border: none;
+  font-size: 1rem; font-weight: 700; font-family: inherit;
+  background: rgba(255,255,255,0.15); color: var(--text);
+  cursor: pointer;
+}
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn.primary { background: var(--accent); color: #1f1300; }
+.btn small { font-weight: 500; opacity: 0.8; }
+
+.hidden { display: none !important; }
+
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  z-index: 10;
+}
+.modal {
+  background: linear-gradient(160deg, #312e81, #5b21b6);
+  border-radius: 20px; padding: 24px; text-align: center; max-width: 360px; width: 100%;
+  animation: pop 0.35s ease;
+}
+.modal h2 { margin: 6px 0; }
+.modal .big { font-size: 3rem; }
+.countdown { opacity: 0.8; font-size: 0.9rem; }
+.modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+@keyframes pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@media (max-width: 380px) {
+  .slot, .tile { width: 38px; height: 46px; font-size: 1.3rem; }
+  .btn { font-size: 0.9rem; }
+}

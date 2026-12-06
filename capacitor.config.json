@@ -1,0 +1,8 @@
+{
+  "appId": "com.riddletiles.app",
+  "appName": "Riddle Tiles",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#1e1b4b"
+  }
+}

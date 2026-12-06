@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1e1b4b" />
+  <title>Riddle Tiles</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <h1>Riddle<span>Tiles</span></h1>
+      <div class="streak" id="streak" title="Daily streak">
+        <span class="flame">🔥</span>
+        <span id="streakCount">0</span>
+      </div>
+    </header>
+
+    <div class="stats">
+      <span>Best streak: <b id="bestStreak">0</b></span>
+      <span>Bonus solved: <b id="bonusCount">0</b></span>
+    </div>
+
+    <section class="card">
+      <div class="badge" id="modeBadge">Daily Riddle</div>
+      <div class="date" id="dateLabel"></div>
+      <p class="question" id="question"></p>
+      <p class="clue hidden" id="clue"></p>
+    </section>
+
+    <section class="slots" id="slots" aria-label="Answer"></section>
+    <p class="message" id="message" role="status"></p>
+    <section class="tiles" id="tiles" aria-label="Letter tiles"></section>
+
+    <section class="actions">
+      <button class="btn" id="hintBtn">💡 Hint <small id="hintLeft"></small></button>
+      <button class="btn" id="shuffleBtn">🔀 Shuffle</button>
+      <button class="btn" id="clearBtn">⌫ Clear</button>
+    </section>
+
+    <section class="actions">
+      <button class="btn primary" id="bonusBtn">⭐ Bonus Riddle</button>
+      <button class="btn hidden" id="dailyBtn">📅 Back to Daily</button>
+    </section>
+  </main>
+
+  <div class="overlay hidden" id="overlay">
+    <div class="modal">
+      <div class="big" id="modalEmoji">🎉</div>
+      <h2 id="modalTitle">Solved!</h2>
+      <p id="modalText"></p>
+      <p class="countdown" id="countdown"></p>
+      <div class="modal-actions">
+        <button class="btn primary" id="modalBonus">⭐ Bonus Riddle</button>
+        <button class="btn" id="modalClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="riddles.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
