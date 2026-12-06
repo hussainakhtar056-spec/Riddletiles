@@ -2,8 +2,12 @@
 
 An endless riddle game: read the riddle, then tap the letter tiles to spell the answer, then on to the next one.
 
-- **Home screen** — Play button (shows your current riddle number), Riddle of the Day card, streak, sound on/off.
-- **Endless riddles** — all 365 riddles in a random order, one after another; progress is saved. After all 365, a new order starts.
+- **Home screen** — Play button (shows your current riddle number), run in a row, Riddle of the Day card with its own daily streak, sound on/off.
+- **Endless riddles** — all 365 riddles one after another, getting harder as you go: each riddle is rated
+  easy / medium / hard (`d: 1|2|3` in `www/riddles.js`), the order runs easy → hard (shuffled within each level),
+  and later riddles get more decoy letter tiles. Progress is saved. After all 365, a new order starts.
+- **🔥 In a row** — in endless mode the fire icon counts riddles solved in a row. Filling the tiles with a wrong
+  answer resets it to 0 (hints are fine). Your current and best run show on the home screen.
 - **Letter tiles** — tap a tile to place it, tap a filled slot to send it back. Shuffle / Clear buttons. Physical keyboard works too.
 - **Hints** — 2 free hints per riddle: the first shows a text clue, the second reveals a letter. After that, a
   **"Watch an ad for 1 more hint"** button reveals one more letter per rewarded ad (the last letter is never given away).

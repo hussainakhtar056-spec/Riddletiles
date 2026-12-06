@@ -5,6 +5,7 @@
   const FREE_HINTS = 2; // per riddle: 1st = text clue, 2nd = reveals a letter. More via rewarded ads.
   const STORE_KEY = "riddletiles-v1";
   const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const DIFFICULTY = { 1: "Easy", 2: "Medium", 3: "Hard" };
   const sound = (name) => window.Sound && window.Sound.play(name);
 
   // ---------- helpers ----------
@@ -71,7 +72,9 @@
         lastSolvedDay: null,
         solvedCount: s.bonusSolved || 0, // older versions counted bonus riddles
         daily: null, // { key, hintsUsed, solved }
-        endless: null, // { seed, cycle, pos, hintsUsed }
+        endless: null, // { order, sorted, cycle, pos, hintsUsed }
+        run: 0, // endless riddles solved in a row (a wrong answer resets it)
+        bestRun: 0,
       },
       s
     );
@@ -100,14 +103,26 @@
     return !!(store.daily && store.daily.key === today.key && store.daily.solved);
   }
 
-  // Endless: every riddle once in a random order, then a fresh order. Progress is saved.
+  // Endless: every riddle once, going from easy to hard (shuffled within each difficulty,
+  // with a little overlap so the step up is gradual), then a fresh order. Progress is saved.
+  function byDifficulty(indexes) {
+    return indexes
+      .map((i) => ({ i, k: (RIDDLES[i].d || 2) + Math.random() * 1.2 }))
+      .sort((x, y) => x.k - y.k)
+      .map((x) => x.i);
+  }
   function newOrder() {
-    return shuffle(RIDDLES.map((_, i) => i), Math.random);
+    return byDifficulty(RIDDLES.map((_, i) => i));
   }
   function endlessState() {
     const e = store.endless;
     if (!e || !Array.isArray(e.order) || e.order.length !== RIDDLES.length) {
-      store.endless = { order: newOrder(), cycle: 0, pos: 0, hintsUsed: 0 };
+      store.endless = { order: newOrder(), sorted: true, cycle: 0, pos: 0, hintsUsed: 0 };
+      saveStore();
+    } else if (!e.sorted) {
+      // Saved by an older version (random order): keep what's been played, sort the rest easy -> hard.
+      e.order = e.order.slice(0, e.pos).concat(byDifficulty(e.order.slice(e.pos)));
+      e.sorted = true;
       saveStore();
     }
     return store.endless;
@@ -131,6 +146,7 @@
     e.hintsUsed = 0;
     if (e.pos >= e.order.length) {
       e.order = newOrder();
+      e.sorted = true;
       e.pos = 0;
       e.cycle += 1;
     }
@@ -140,9 +156,16 @@
   // ---------- game state ----------
   let game = null; // { mode, index, answer, tiles[], slots[], revealed:Set, hintsUsed, solved }
 
-  function buildTiles(answer, seed) {
+  // Later endless riddles get more decoy letters: tier 0 (first 25) .. tier 3 (after 250).
+  function decoyTier(mode) {
+    if (mode === "daily") return 1;
+    const level = endlessLevel();
+    return level <= 25 ? 0 : level <= 100 ? 1 : level <= 250 ? 2 : 3;
+  }
+
+  function buildTiles(answer, seed, tier = 1) {
     const rand = rng(seed);
-    const total = Math.min(14, Math.max(8, answer.length + 4));
+    const total = Math.min(14, Math.max(7 + tier, answer.length + 3 + tier));
     const letters = answer.split("");
     while (letters.length < total) letters.push(ALPHABET[Math.floor(rand() * 26)]);
     return shuffle(letters, rand);
@@ -156,7 +179,7 @@
       mode,
       index,
       answer,
-      tiles: buildTiles(answer, seed),
+      tiles: buildTiles(answer, seed, decoyTier(mode)),
       slots: new Array(answer.length).fill(null),
       revealed: new Set(),
       hintsUsed: 0,
@@ -288,7 +311,14 @@
     const guess = game.slots.map((v) => game.tiles[v]).join("");
     if (guess === game.answer) return onSolved();
     sound("wrong");
-    setMessage("Not quite — try again!", "bad");
+    if (game.mode === "endless" && store.run > 0) {
+      store.run = 0;
+      saveStore();
+      renderGame();
+      setMessage("Not quite — your run is back to 0. Try again!", "bad");
+    } else {
+      setMessage("Not quite — try again!", "bad");
+    }
     const el = $("slots");
     el.classList.remove("shake");
     void el.offsetWidth;
@@ -332,10 +362,13 @@
       sound("streak");
     } else {
       store.solvedCount++;
+      store.run++;
+      const newBest = store.run > store.bestRun;
+      store.bestRun = Math.max(store.bestRun, store.run);
       advanceEndless();
-      emoji = "🎉";
-      title = "Correct!";
-      text = `That's ${store.solvedCount} riddle${store.solvedCount === 1 ? "" : "s"} solved.`;
+      emoji = store.run >= 3 ? "🔥" : "🎉";
+      title = newBest && store.run > 1 ? "New best run!" : "Correct!";
+      text = `🔥 ${store.run} in a row! That's ${store.solvedCount} riddle${store.solvedCount === 1 ? "" : "s"} solved.`;
       sound("correct");
     }
     saveStore();
@@ -390,6 +423,8 @@
     const streak = currentStreak();
     $("playLevel").textContent = `Riddle #${endlessLevel()}`;
     $("solvedCount").textContent = store.solvedCount;
+    $("homeRun").textContent = store.run;
+    $("bestRun").textContent = store.bestRun;
     $("homeDate").textContent = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
     $("homeStreakCount").textContent = streak;
     $("homeStreak").classList.toggle("dim", streak === 0);
@@ -409,13 +444,15 @@
     const r = RIDDLES[game.index];
     const isDaily = game.mode === "daily";
 
-    const streak = currentStreak();
-    $("streakCount").textContent = streak;
-    $("streak").classList.toggle("dim", streak === 0);
+    // Fire icon: endless = riddles solved in a row; Riddle of the Day = daily streak.
+    const fire = isDaily ? currentStreak() : store.run;
+    $("streakCount").textContent = fire;
+    $("streak").classList.toggle("dim", fire === 0);
+    $("streak").title = isDaily ? "Daily streak" : "Solved in a row";
     const badge = $("modeBadge");
     badge.textContent = isDaily ? "Riddle of the Day" : `Riddle #${endlessLevel() - (game.solved ? 1 : 0)}`;
     badge.classList.toggle("bonus", !isDaily);
-    $("subLabel").textContent = isDaily ? "Solve it to keep your streak 🔥" : `${store.solvedCount} solved so far`;
+    $("subLabel").textContent = isDaily ? "Solve it to keep your streak 🔥" : `${DIFFICULTY[r.d] || "Medium"} · ${store.solvedCount} solved so far`;
     $("question").textContent = r.q;
     const clue = $("clue");
     clue.textContent = "💡 " + r.hint;
