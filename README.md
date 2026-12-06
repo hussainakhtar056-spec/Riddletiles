@@ -39,23 +39,39 @@ npx cap open android      # open in Android Studio
 Every push (or a manual run via **Actions → Build Android AAB → Run workflow**) builds a release AAB.
 Open the finished run and download the `riddletiles-aab-N` artifact at the bottom of the page (it's a zip containing `app-release.aab`).
 
-### Signing (needed for Google Play)
+### Signing for Google Play
 
-Without secrets the AAB is **unsigned**. To sign it, create a keystore once:
+Without signing secrets the workflow builds an **unsigned** AAB (the download is named `...-UNSIGNED`), which Google Play rejects.
+Once the four secrets below are set, every build is signed and verified (download named `...-signed`).
+
+The key you create is your **upload key**. With Play App Signing (on by default for new apps) Google holds the real app-signing key,
+so if you ever lose the upload key you can ask Google to reset it — but keep it safe anyway.
+
+**1. Create the keystore** (once, on your computer; needs Java — `keytool` ships with any JDK or Android Studio):
 
 ```
-keytool -genkey -v -keystore release.keystore -alias riddletiles -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 release.keystore   # macOS: base64 -i release.keystore
+keytool -genkeypair -v -keystore riddletiles-upload.jks -alias riddletiles -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-Then add these repository secrets (Settings → Secrets and variables → Actions):
+Pick one password and use it for both the keystore and the key (if asked separately). Answer the name/organisation questions however you like.
 
-| Secret | Value |
+**2. Convert it to base64** (one line, no line breaks):
+
+- macOS: `base64 -i riddletiles-upload.jks | pbcopy` (copied to clipboard)
+- Linux: `base64 -w0 riddletiles-upload.jks`
+- Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("riddletiles-upload.jks")) | Set-Clipboard`
+
+**3. Add 4 repository secrets** — GitHub repo → Settings → Secrets and variables → Actions → *New repository secret*:
+
+| Name | Value |
 | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | the base64 output above |
-| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
-| `ANDROID_KEY_ALIAS` | `riddletiles` (or your alias) |
-| `ANDROID_KEY_PASSWORD` | key password |
+| `ANDROID_KEYSTORE_BASE64` | the base64 text from step 2 |
+| `ANDROID_KEYSTORE_PASSWORD` | your password |
+| `ANDROID_KEY_ALIAS` | `riddletiles` |
+| `ANDROID_KEY_PASSWORD` | your password (same one) |
 
-Keep the keystore file safe and out of git — you need the same key for every Play Store update.
-The workflow sets `versionCode` to the run number so each build can be uploaded.
+**4. Run the build** — Actions → *Build Android AAB* → *Run workflow*, or just push. Download the `riddletiles-aab-N-signed` artifact and upload the `.aab` inside to Play Console.
+
+**5. Back up `riddletiles-upload.jks` and the password** somewhere safe (password manager, cloud drive). Never commit it — `*.jks` and `*.keystore` are git-ignored.
+
+If a secret is wrong the build fails with a message saying which one. The workflow sets `versionCode` to the run number, so each new build can be uploaded as an update.
