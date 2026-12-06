@@ -10,6 +10,22 @@ A daily riddle game: read the riddle, then tap the letter tiles to spell the ans
 
 Progress is stored on-device in `localStorage`.
 
+## Ads (Google AdMob)
+
+The Android app shows a banner at the bottom and an interstitial every 3rd bonus riddle, using
+[@capacitor-community/admob](https://github.com/capacitor-community/admob). On launch it first asks Google's
+consent popup (UMP) where the law requires it (EEA/UK/Switzerland etc.); ads load only once Google says they may.
+A "Privacy settings" link appears in the footer for users who must be able to change their choice. In a desktop browser ads are off.
+
+**Currently using Google's TEST IDs.** Before release:
+
+1. In AdMob, create the app and two ad units (Banner, Interstitial).
+2. `android/app/src/main/res/values/strings.xml` → set `admob_app_id` to your App ID (`ca-app-pub-…~…`).
+3. `www/ads.js` → set `BANNER_ID` and `INTERSTITIAL_ID` to your ad unit IDs (`ca-app-pub-…/…`) and `TESTING = false`.
+4. AdMob → Privacy & messaging → create a **GDPR** message (and a US states message), and publish it — this is the consent popup.
+
+Never tap your own live ads; keep `TESTING = true` while developing.
+
 ## Project layout
 
 ```

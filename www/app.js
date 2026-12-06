@@ -125,6 +125,7 @@
     } while ((idx === daily || idx === lastBonus) && RIDDLES.length > 2);
     lastBonus = idx;
     startGame("bonus", idx);
+    if (window.Ads) window.Ads.onBonusStart();
   }
 
   // ---------- actions ----------
@@ -373,6 +374,7 @@
   $("clearBtn").addEventListener("click", clearSlots);
   $("bonusBtn").addEventListener("click", startBonus);
   $("dailyBtn").addEventListener("click", startDaily);
+  $("privacyBtn").addEventListener("click", () => window.Ads && window.Ads.openPrivacyOptions());
   $("modalClose").addEventListener("click", hideModal);
   $("modalBonus").addEventListener("click", () => {
     hideModal();

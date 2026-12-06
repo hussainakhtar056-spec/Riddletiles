@@ -106,6 +106,9 @@ h1 span { color: var(--accent); }
 .btn.primary { background: var(--accent); color: #1f1300; }
 .btn small { font-weight: 500; opacity: 0.8; }
 
+.footer { display: flex; justify-content: center; gap: 18px; font-size: 0.8rem; opacity: 0.75; margin-top: 4px; }
+.footer a, .linkbtn { color: var(--text); text-decoration: underline; background: none; border: none; font: inherit; padding: 0; cursor: pointer; }
+
 .hidden { display: none !important; }
 
 .overlay {
