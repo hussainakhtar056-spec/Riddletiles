@@ -13,7 +13,8 @@
     const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
     const key = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const dayNum = Math.floor(Date.UTC(y, m, d) / 86400000);
-    return { key, dayNum };
+    const dayOfYear = dayNum - Math.floor(Date.UTC(y, 0, 1) / 86400000); // 0 = January 1
+    return { key, dayNum, dayOfYear };
   }
 
   function hashString(s) {
@@ -73,8 +74,10 @@
   let game = null; // { mode, index, answer, tiles[], slots[], revealed:Set, hintsUsed, solved, seed }
   let today = todayInfo();
 
-  function dailyIndex(dayNum) {
-    return ((dayNum % RIDDLES.length) + RIDDLES.length) % RIDDLES.length;
+  // One riddle per day of the year: Jan 1 -> riddle 1 ... Dec 31 -> riddle 365.
+  // (Dec 31 in a leap year is day 366 and wraps to riddle 1.)
+  function dailyIndex(dayOfYear) {
+    return dayOfYear % RIDDLES.length;
   }
 
   function buildTiles(answer, seed) {
@@ -113,12 +116,12 @@
 
   function startDaily() {
     today = todayInfo();
-    startGame("daily", dailyIndex(today.dayNum));
+    startGame("daily", dailyIndex(today.dayOfYear));
   }
 
   let lastBonus = -1;
   function startBonus() {
-    const daily = dailyIndex(today.dayNum);
+    const daily = dailyIndex(today.dayOfYear);
     let idx;
     do {
       idx = Math.floor(Math.random() * RIDDLES.length);
@@ -305,6 +308,7 @@
     const slotsEl = $("slots");
     slotsEl.classList.remove("win", "shake");
     slotsEl.innerHTML = "";
+    slotsEl.style.setProperty("--n", game.slots.length); // lets long answers shrink to fit one row
     game.slots.forEach((tileIdx, i) => {
       const b = document.createElement("button");
       b.className = "slot";

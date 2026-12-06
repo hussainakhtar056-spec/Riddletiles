@@ -62,6 +62,7 @@ h1 span { color: var(--accent); }
 .clue { margin: 12px 0 0; font-style: italic; color: #fde68a; }
 
 .slots, .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.slots { flex-wrap: nowrap; gap: 6px; }
 
 .slot, .tile {
   width: 44px; height: 52px;
@@ -141,7 +142,14 @@ h1 span { color: var(--accent); }
   50% { transform: translateY(-10px); }
 }
 
+/* Answer slots shrink so even a 10-letter answer fits on one row. */
+.slots .slot {
+  width: min(44px, calc((min(100vw, 520px) - 32px - (var(--n, 8) - 1) * 6px) / var(--n, 8)));
+  font-size: min(1.5rem, 6vw);
+}
+
 @media (max-width: 380px) {
   .slot, .tile { width: 38px; height: 46px; font-size: 1.3rem; }
+  .slots .slot { width: min(38px, calc((100vw - 32px - (var(--n, 8) - 1) * 6px) / var(--n, 8))); }
   .btn { font-size: 0.9rem; }
 }

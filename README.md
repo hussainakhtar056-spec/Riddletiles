@@ -2,7 +2,7 @@
 
 A daily riddle game: read the riddle, then tap the letter tiles to spell the answer.
 
-- **Daily riddle** — everyone gets the same riddle each day (30 built-in riddles, rotating).
+- **Daily riddle** — everyone gets the same riddle each day: 365 built-in riddles, one for every day of the year (Jan 1 = riddle 1).
 - **Letter tiles** — tap a tile to place it, tap a filled slot to send it back. Shuffle / Clear buttons included. Physical keyboard works too.
 - **Hint button** — 3 hints per riddle: the first shows a text clue, the next ones reveal letters.
 - **Streak counter** — solve the daily riddle on consecutive days to grow your 🔥 streak (best streak is tracked). Miss a day and it resets.
@@ -30,7 +30,7 @@ Never tap your own live ads; keep `TESTING = true` while developing.
 
 ```
 www/                 the game (plain HTML/CSS/JS, no build step)
-  riddles.js         the 30 riddles — edit/add here
+  riddles.js         the 365 riddles (one per day of the year) — edit here
 android/             Capacitor Android project
 capacitor.config.json
 .github/workflows/android-aab.yml   builds the .aab
